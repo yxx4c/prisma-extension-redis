@@ -1,5 +1,6 @@
+// @ts-check
 /**
- * @type {import('semantic-release').GlobalConfig}
+ * @type {import('semantic-release').Options}
  */
 export default {
   branches: [
