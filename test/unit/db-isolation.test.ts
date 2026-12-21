@@ -20,21 +20,22 @@ afterAll(async () => {
   await prisma.user.deleteMany({});
 });
 
-test.each(
-  ORDER_DEPENDENT_SUITES,
-)('%s passes when an earlier suite left rows in the User table', async suite => {
-  await prisma.user.deleteMany({});
-  await prisma.user.create({
-    data: {id: userOne.id, name: 'leftover', email: 'leftover@example.com'},
-  });
+test.each(ORDER_DEPENDENT_SUITES)(
+  '%s passes when an earlier suite left rows in the User table',
+  async suite => {
+    await prisma.user.deleteMany({});
+    await prisma.user.create({
+      data: {id: userOne.id, name: 'leftover', email: 'leftover@example.com'},
+    });
 
-  const run = Bun.spawnSync({
-    cmd: ['bun', 'test', suite],
-    env: process.env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+    const run = Bun.spawnSync({
+      cmd: ['bun', 'test', suite],
+      env: process.env,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
 
-  expect(run.stderr.toString()).not.toContain('(fail)');
-  expect(run.exitCode).toBe(0);
-});
+    expect(run.stderr.toString()).not.toContain('(fail)');
+    expect(run.exitCode).toBe(0);
+  },
+);

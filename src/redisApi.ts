@@ -105,10 +105,7 @@ export type IoValkeyCompatible = {
  * accepted — the extension never opens connections on your behalf.
  */
 export type RedisClientInput =
-  | IoValkeyLike
-  | IoValkeyCompatible
-  | UpstashLike
-  | RedisApi;
+  IoValkeyLike | IoValkeyCompatible | UpstashLike | RedisApi;
 
 const isFunction = (value: unknown): value is (...a: never[]) => unknown =>
   typeof value === 'function';
