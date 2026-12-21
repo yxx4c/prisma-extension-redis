@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {getCache} from '../../src';
 import {stableHash} from '../../src/hash';
 import {createFakeRedisApi} from '../fakeRedisApi';
