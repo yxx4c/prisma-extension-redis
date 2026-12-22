@@ -31,6 +31,6 @@ To enhance the security of applications using `prisma-extension-redis`, consider
 ## Additional Resources
   
 - [OWASP Top Ten](https://owasp.org/www-project-top-ten/) - A list of the top ten security risks for web applications.
-- [Redis Security](https://redis.io/topics/security) - Best practices for securing Redis instances.
+- [Redis Security](https://redis.io/docs/latest/operate/oss_and_stack/management/security/) - Best practices for securing Redis instances.
   
 Thank you for helping to keep `prisma-extension-redis` secure!

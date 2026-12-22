@@ -32,11 +32,12 @@ const prisma = new PrismaClient({ adapter }).$extends(
 | Option | Type | Required | Default | Description |
 |--------|------|----------|---------|-------------|
 | `ttl` | `number` | Yes | - | Time-to-live in seconds for cached entries |
-| `stale` | `number` | No | `0` | Additional stale window after TTL expires |
+| `stale` | `number` | Yes | - | Additional stale window in seconds after TTL expires; entries live `ttl + stale` seconds. Use `0` for no stale window |
 | `type` | `'JSON' \| 'STRING'` | Yes | - | Redis storage format |
 | `auto` | `boolean \| AutoCacheConfig` | Yes | - | Enable automatic caching (`false` disables it) |
-| `transformer` | `TransformerConfig` | No | JSON methods | Custom serialization |
-| `cacheKey` | `CacheKeyConfig` | No | See below | Cache key configuration |
+| `transformer` | `{ serialize, deserialize }` | No | `JSON.stringify` / `JSON.parse` | Custom serialization |
+| `cacheKey` | `{ prefix?, delimiter?, caseTransformer? }` | No | See below | Cache key configuration |
+| `debug` | `'off' \| 'error' \| 'warn' \| 'info' \| 'debug'` | No | `'off'` | Debug logging level (see [Monitoring](MONITORING.md#debug-logging)) |
 | `onHit` | `(key: string) => void` | No | - | Cache hit callback |
 | `onMiss` | `(key: string) => void` | No | - | Cache miss callback |
 | `onError` | `(error: unknown) => void` | No | - | Error callback |
@@ -107,7 +108,7 @@ config: {
 ```
 
 **Advantages:**
-- Preserves data types (dates, nested objects)
+- Stores each entry as a RedisJSON document
 - Supports partial updates (future feature)
 - Better for complex data structures
 
@@ -126,6 +127,8 @@ config: {
 - Works with any Redis installation
 - Simpler storage format
 - Slightly faster for simple data
+
+Both types serialize with the configured `transformer` (`JSON.stringify` by default), so a `Date` comes back as an ISO string with either type. To keep `Date`, `BigInt` or class instances, use a [custom transformer](#custom-transformer).
 
 ## Auto-Cache Configuration
 
@@ -151,7 +154,7 @@ config: {
     stale: 30,                                  // Default stale time
     invalidateOnWrite: true,                    // Writes purge the model's auto-cache
     excludedModels: ['Session', 'Token'],       // Models to exclude
-    excludedOperations: ['count', 'aggregate'], // Operations to exclude
+    excludedOperations: ['count', 'groupBy'],   // Operations to exclude
     models: [
       {
         model: 'User',
@@ -179,8 +182,8 @@ config: {
 | `invalidateOnWrite` | `boolean` | `false` | Purge a model's auto-cached entries after a successful write to it (see below) |
 | `includedModels` | `string[]` | - | Only auto-cache these models; mutually exclusive with `excludedModels` |
 | `excludedModels` | `string[]` | `[]` | Models to exclude from auto-caching; mutually exclusive with `includedModels` |
-| `excludedOperations` | `Operation[]` | `[]` | Operations to exclude globally |
-| `models` | `ModelConfig[]` | `[]` | Per-model ttl/stale/operation/invalidateOnWrite overrides. Customizes models that auto-caching already selected; it does not select them |
+| `excludedOperations` | cacheable operation names (see below) | `[]` | Operations to exclude globally |
+| `models` | `{ model, ttl?, stale?, excludedOperations?, invalidateOnWrite? }[]` | `[]` | Per-model ttl/stale/operation/invalidateOnWrite overrides. Customizes models that auto-caching already selected; it does not select them |
 
 ### Write Invalidation (`invalidateOnWrite`)
 
@@ -201,8 +204,9 @@ Auto-caching applies to these read operations:
 - `findFirstOrThrow`
 - `findMany`
 - `count`
-- `aggregate`
 - `groupBy`
+
+`aggregate` is never cached.
 
 ## Cache Key Configuration
 
@@ -222,7 +226,7 @@ config: {
 ### Default Key Format
 
 ```
-prisma:user:op:find_unique:hash:abc123
+prisma:user:op:find_unique:key:19idnr7r2mnl4qzn2
 ```
 
 ### Custom Key Format Example
@@ -233,7 +237,7 @@ cacheKey: {
   delimiter: '.',
   caseTransformer: (s) => s.toLowerCase(),
 }
-// Result: app.user.op.findunique.hash.abc123
+// Result: app.user.op.findunique.key.19idnr7r2mnl4qzn2
 ```
 
 ## Custom Transformer
@@ -246,11 +250,13 @@ import SuperJSON from 'superjson';
 config: {
   transformer: {
     serialize: (data) => SuperJSON.stringify(data),
-    deserialize: (data) => SuperJSON.parse(data),
+    deserialize: (data) => SuperJSON.parse(data as string),
   },
   // ...
 }
 ```
+
+`deserialize` receives the string `serialize` stored; its parameter is typed `unknown`, hence the cast.
 
 **Use Cases:**
 - Preserve Date objects
@@ -289,7 +295,7 @@ import { createMetricsCollector, PrismaExtensionRedis } from 'prisma-extension-r
 
 const metrics = createMetricsCollector();
 
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       metricsCollector: metrics,
@@ -321,16 +327,19 @@ config: {
 ## Complete Configuration Example
 
 ```typescript
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg'; // your database's driver adapter
+import Redis from 'iovalkey';
 import {
   PrismaExtensionRedis,
   createMetricsCollector,
 } from 'prisma-extension-redis';
 import SuperJSON from 'superjson';
+import { PrismaClient } from './generated/prisma/client';
 
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const metrics = createMetricsCollector();
 
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       // Core settings
@@ -343,7 +352,7 @@ const prisma = new PrismaClient().$extends(
         ttl: 120,
         stale: 30,
         excludedModels: ['Session', 'AuditLog'],
-        excludedOperations: ['aggregate'],
+        excludedOperations: ['groupBy'],
         models: [
           { model: 'User', ttl: 600, stale: 120 },
           { model: 'Product', ttl: 3600 },
@@ -359,7 +368,7 @@ const prisma = new PrismaClient().$extends(
       // Custom serialization
       transformer: {
         serialize: (data) => SuperJSON.stringify(data),
-        deserialize: (data) => SuperJSON.parse(data),
+        deserialize: (data) => SuperJSON.parse(data as string),
       },
 
       // Event callbacks

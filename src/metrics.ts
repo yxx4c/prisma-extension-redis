@@ -51,10 +51,10 @@ export interface MetricsCollector {
  *
  * const metrics = createMetricsCollector();
  *
- * const prisma = new PrismaClient().$extends(
+ * const prisma = new PrismaClient({ adapter }).$extends(
  *   PrismaExtensionRedis({
- *     config: { ttl: 60, metricsCollector: metrics },
- *     client: redisOptions,
+ *     config: { ttl: 60, stale: 30, type: 'JSON', auto: true, metricsCollector: metrics },
+ *     client: redis, // your Redis client instance
  *   })
  * );
  *

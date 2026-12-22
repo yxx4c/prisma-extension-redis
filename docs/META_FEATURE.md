@@ -21,14 +21,14 @@ const { result, meta } = await prisma.user.findUnique({
 | `source` | `'cache' \| 'stale-cache' \| 'db'` | Where the data was retrieved from |
 | `isCached` | `boolean` | Whether data came from cache (fresh or stale) |
 | `key` | `string` | The cache key used |
-| `cachedAt` | `number \| undefined` | Unix timestamp (seconds) when data was cached |
-| `expiresAt` | `number \| undefined` | Unix timestamp (seconds) when cache expires |
-| `staleUntil` | `number \| undefined` | Unix timestamp (seconds) when stale period ends |
-| `recache` | `() => Promise<T>` | Function to force refresh the cache |
+| `cachedAt` | `number` | Unix timestamp (seconds) when data was cached; Redis server time once a `TIME` sync succeeds, else the local clock |
+| `expiresAt` | `number` | Unix timestamp (seconds) when cache expires |
+| `staleUntil` | `number` | Unix timestamp (seconds) when stale period ends |
+| `recache` | `() => Promise<{ result, meta }>` | Function to force refresh the cache; resolves to the same `{ result, meta }` shape |
 | `uncache` | `() => Promise<{ deleted: number }>` | Function to delete from cache |
+| `errors` | `{ cacheRead?: Error; cacheWrite?: Error; backgroundRefresh?: Error } \| undefined` | Non-fatal errors from cache operations (`CacheErrors`) |
 
-> **Non-cached queries**: when a query runs without caching (no `cache`/auto config matched) but `meta: true` is set, `source` is `'db'` with zeroed timestamps. Its `recache()` re-executes the query against the database, and `uncache()` is a no-op returning `{ deleted: 0 }` because nothing was written to the cache.
-| `errors` | `unknown \| undefined` | Any errors that occurred during cache operations |
+> **Non-cached queries**: when a query runs without caching (no `cache`/auto config matched) but `meta: true` is set, `source` is `'db'`, `key` is `''` and the timestamps are `0`. Its `recache()` re-executes the query against the database, and `uncache()` is a no-op returning `{ deleted: 0 }` because nothing was written to the cache.
 
 ## Understanding Source Values
 
@@ -115,7 +115,8 @@ async function getUserWithFreshness(id: number, maxAge: number) {
   if (meta.cachedAt) {
     const age = Math.floor(Date.now() / 1000) - meta.cachedAt;
     if (age > maxAge) {
-      return meta.recache();
+      const { result: fresh } = await meta.recache();
+      return fresh;
     }
   }
 
@@ -163,10 +164,9 @@ async function updateUserWithInvalidation(id: number, data: any) {
     data,
   });
 
-  // Invalidate cached entry
-  if (meta.isCached) {
-    await meta.uncache();
-  }
+  // Invalidate the cached entry. A cache miss writes the entry too
+  // (isCached is false then), so do not skip this on a miss
+  await meta.uncache();
 
   return updated;
 }

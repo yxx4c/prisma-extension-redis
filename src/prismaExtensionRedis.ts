@@ -150,7 +150,7 @@ export const PrismaExtensionRedis = <C extends RedisClientInput>(
        * @returns A formatted cache key string
        * @example
        * ```typescript
-       * const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: 1 }] });
+       * const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: '1' }] });
        * // Returns: 'prisma:user:id:1'
        * ```
        */

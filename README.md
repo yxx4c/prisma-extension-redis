@@ -33,7 +33,7 @@ Upgrading from v2, v3, or v4? See the [migration guide](https://yxx4c.github.io/
 The v5 release was validated end to end — full numbers and methodology in the [assurance report](https://yxx4c.github.io/prisma-extension-redis/ASSURANCE):
 
 - **303 tests, 100% line coverage**, run against real servers: Dragonfly, Redis Stack 7.4, and Redis 8 (native JSON) — plus the Prisma peer floor in CI
-- **250k concurrent requests**: 100:1 request coalescing (2,500 DB calls), ~31k req/s, p50 2.8ms / p95 6.7ms, zero failures
+- **250k requests in bursts of 5,000 concurrent**: 100:1 request coalescing (2,500 DB calls), ~31k req/s, p50 2.8ms / p95 6.7ms, zero failures
 - **1-hour soak** under mixed read/write/invalidation traffic: tens of millions of requests, heap bounded, zero failures
 - **Chaos**: Redis killed mid-traffic — 100% of requests still served (from the database), automatic recovery on restart
 - **Eviction pressure**: 1,600+ entries LRU-evicted underneath the extension — every read still correct
@@ -48,7 +48,7 @@ The v5 release was validated end to end — full numbers and methodology in the 
 npm install prisma-extension-redis iovalkey   # or ioredis, or @upstash/redis
 ```
 
-`@prisma/client` (v7.2+) is a peer dependency your project already provides.
+`@prisma/client` (7.2 or a later 7.x) is a peer dependency your project already provides.
 
 ```typescript
 import { PrismaPg } from '@prisma/adapter-pg'; // your database's driver adapter
@@ -83,7 +83,7 @@ const user = await prisma.user.findUnique({ where: { id: 1 } });
 await prisma.user.update({ where: { id: 1 }, data: { name: 'Ada' } });
 
 // Custom key + explicit invalidation, when you want control
-const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: 1 }] });
+const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: '1' }] });
 await prisma.user.findUnique({ where: { id: 1 }, cache: { ttl: 300, key } });
 await prisma.uncache({ uncacheKeys: [key] });
 
@@ -117,7 +117,7 @@ The same pages live in [`docs/`](docs/) if you prefer reading in the repository.
 
 ## Prerequisites
 
-- **Prisma 7 or higher**, using the driver-adapter pattern.
+- **Prisma 7.2 or a later 7.x**, using the driver-adapter pattern.
 - **A Redis client of your choice** (`iovalkey`, `ioredis`, `@upstash/redis`, or a custom `RedisApi`) — the extension never constructs connections itself.
 - A running Redis-compatible server. `type: 'JSON'` needs RedisJSON — built into Redis 8, Redis Stack, and Dragonfly; with `type: 'JSON'` the extension probes at startup and tells you exactly what to change if it's missing. `type: 'STRING'` works everywhere.
 

@@ -40,7 +40,7 @@ interface RedisApi {
 Notes:
 
 - **`get`/`jsonGet` must return the serialized string.** If your client auto-parses JSON (Upstash does by default), re-serialize before returning — see `fromUpstashLike` for the pattern, or disable auto-deserialization.
-- **`type: 'JSON'` requires RedisJSON** on the server, exactly as with the built-in client. If your store has no JSON module, use `type: 'STRING'` and implement `jsonGet`/`jsonSet` as aliases of `get`/`set` (they will not be called).
+- **`type: 'JSON'` requires RedisJSON** on the server, exactly as with an ioredis-family client. If your store has no JSON module, use `type: 'STRING'` and implement `jsonGet`/`jsonSet` as aliases of `get`/`set` (they will not be called).
 - **`time` is optional but recommended.** With it, the extension syncs a server-time offset at most every 5 seconds and stamps all cache entries with server-consistent timestamps while reads stay a single `GET`. Without it, the local clock is used. Sync failures are surfaced through `config.onError` and debug logging.
 - **`info` is optional.** When absent (e.g. Upstash REST), `healthCheck()` still works; `serverInfo` is simply `undefined`.
 - **Writes without a TTL persist the key**: when `set`/`jsonSet` receive no `ttlSeconds`, any previous expiry on the key is removed (the built-in adapters issue `PERSIST` for the JSON path; Upstash clients use `persist` when available).

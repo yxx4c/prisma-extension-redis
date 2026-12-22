@@ -7,9 +7,20 @@ Beyond the utilities below, entries can be written and deleted directly, without
 - `prisma.cache({key, value, ttl?, stale?})` — plant a value in the exact envelope cached reads consume; returns the `{cachedAt, expiresAt, staleUntil}` window.
 - `prisma.uncache({uncacheKeys, hasPattern?, chunkSize?, maxConcurrentBatches?})` — delete keys and/or glob patterns; exact keys skip SCAN entirely; returns `{deleted}`.
 
-Both are also available as standalone imports (`import { cache, uncache } from 'prisma-extension-redis'`). See the [README](https://github.com/yxx4c/prisma-extension-redis#direct-cache-invalidation) for examples.
+Both are also available as standalone imports (`import { cache, uncache } from 'prisma-extension-redis'`).
 
-This document covers cache maintenance operations including statistics, model flushing, and orphaned key cleanup.
+```typescript
+const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: '1' }] });
+
+// Plant a value; cached reads that use this key serve it
+await prisma.cache({ key, value: user, ttl: 60 });
+
+// Delete exact keys, or expand glob patterns with hasPattern
+await prisma.uncache({ uncacheKeys: [key] });
+await prisma.uncache({ uncacheKeys: ['prisma:post:*'], hasPattern: true });
+```
+
+This document covers cache maintenance operations including statistics, model flushing, orphaned key cleanup, and cache warming.
 
 ## Cache Statistics
 
@@ -174,16 +185,21 @@ cron.schedule('0 * * * *', async () => {
 });
 ```
 
-### Case Sensitivity
+### Model Names and Case
 
-Model names are case-insensitive:
+The model name goes through the same case transformer as the cache keys (`cacheKey.caseTransformer`, snake_case by default). With the default, these all match the `user` keys:
 
 ```typescript
-// These all work the same
 await prisma.flushModelCache('User');
 await prisma.flushModelCache('user');
 await prisma.flushModelCache('USER');
 ```
+
+The transformer does not fold every spelling to the same key: `'UserProfile'` and `'userProfile'` become `user_profile`, but `'USERPROFILE'` becomes `userprofile`. Pass the model name as the schema spells it. `cleanupOrphanedKeys` applies the same transformer to `validModels`, then compares in lowercase, so it also ignores case that a custom transformer keeps.
+
+A model name must start with a letter or underscore and contain only letters, digits and underscores; any other name throws, so a wildcard can never reach the SCAN pattern.
+
+The optional second argument takes `batchSize` (keys per SCAN and UNLINK batch, default `1000`), plus `prefix`, `delimiter` and `caseTransformer`, which default to the extension's `cacheKey` config.
 
 ## Cleanup Orphaned Keys
 
@@ -220,13 +236,17 @@ if (preview.orphanedKeys.length > 0) {
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `validModels` | `string[]` | List of model names in your current schema |
-| `options.dryRun` | `boolean` | If true, only report orphaned keys without deleting |
-| `options.onProgress` | `(scanned: number) => void` | Progress callback |
+| `options.dryRun` | `boolean` | If true, only report orphaned keys without deleting (default `false`) |
+| `options.batchSize` | `number` | Keys per SCAN and UNLINK batch (default `1000`) |
+| `options.onProgress` | `(scanned: number, orphaned: number) => void` | Called after each SCAN page with the running totals |
+
+`options.prefix`, `options.delimiter` and `options.caseTransformer` default to the extension's `cacheKey` config; pass them only to override it.
 
 ### Response Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
+| `scannedKeys` | `number` | Total keys scanned |
 | `orphanedKeys` | `string[]` | List of orphaned cache keys |
 | `deletedCount` | `number` | Number of keys deleted (0 if dryRun) |
 | `durationMs` | `number` | Operation duration in milliseconds |
@@ -236,10 +256,11 @@ if (preview.orphanedKeys.length > 0) {
 #### Post-Migration Cleanup
 
 ```typescript
+import { Prisma } from './generated/prisma/client';
+
 async function cleanupAfterMigration() {
-  // Get current models from Prisma
-  const validModels = Object.keys(prisma)
-    .filter(key => !key.startsWith('$') && !key.startsWith('_'));
+  // Every model in the current schema, from the generated client
+  const validModels: string[] = Object.values(Prisma.ModelName);
 
   console.log('Valid models:', validModels);
 
@@ -331,6 +352,76 @@ const result = await prisma.cleanupOrphanedKeys(validModels, {
 
 console.log(`\nCompleted: ${result.deletedCount} keys deleted`);
 ```
+
+## Cache Warming
+
+Fill the cache before traffic arrives with `warmCache()`.
+
+### Basic Usage
+
+```typescript
+const result = await prisma.warmCache(
+  [
+    { model: 'User', operation: 'findMany', args: { take: 100 } },
+    { model: 'User', operation: 'findUnique', args: { where: { id: 1 } }, ttl: 300 },
+  ],
+  {
+    concurrency: 10,
+    onProgress: (completed, total) => console.log(`${completed}/${total}`),
+  },
+);
+
+console.log(result);
+// { total: 2, successful: 2, failed: 0, errors: [], durationMs: 48 }
+```
+
+Each query runs once with a `cache` option keyed by `getAutoKey` for its model, operation and args. That is the key an auto-cached read with the same args computes. `ttl` and `stale` default to the top-level `config.ttl` and `config.stale`, not the `auto` overrides.
+
+The warmer runs whatever operation it is given, so list only [cacheable read operations](CONFIGURATION.md#cacheable-operations).
+
+### WarmQuery
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `model` | `string` | Model name as the schema spells it (`'User'` runs `prisma.user`) |
+| `operation` | Prisma operation name | The operation to run, such as `'findMany'` |
+| `args` | query arguments | Passed to the operation |
+| `ttl` | `number` | Overrides `config.ttl` for this query |
+| `stale` | `number` | Overrides `config.stale` for this query |
+
+An unknown model or operation counts as a failed query.
+
+### WarmOptions
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `concurrency` | `number` | `5` | Queries per chunk; the next chunk starts when the current one finishes |
+| `onProgress` | `(completed: number, total: number) => void` | - | Called after each chunk |
+| `onQueryError` | `(query: WarmQuery, error: Error) => void` | - | Called for each failed query |
+| `continueOnError` | `boolean` | `true` | When `false`, no chunk starts after the first failure; queries already in flight finish |
+
+### WarmResult
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `total` | `number` | Number of queries passed in |
+| `successful` | `number` | Queries that ran and cached |
+| `failed` | `number` | Queries that threw |
+| `errors` | `{ query: WarmQuery; error: Error }[]` | Each failure with its query |
+| `durationMs` | `number` | Operation duration in milliseconds |
+
+When `continueOnError` is `false` and the run stops early, `total - successful - failed` queries never ran.
+
+### Reusable Warmer
+
+`prisma.createCacheWarmer(prisma)` returns the warming function itself, with the extension's `ttl`, `stale` and key config bound, for code that calls it later:
+
+```typescript
+const warm = prisma.createCacheWarmer(prisma);
+await warm([{ model: 'User', operation: 'findMany', args: { take: 100 } }]);
+```
+
+The standalone export takes the same pieces explicitly: `createCacheWarmer(prisma, { ttl, stale }, prisma.getAutoKey)`. `WarmQuery`, `WarmOptions` and `WarmResult` are exported types.
 
 ## Direct Redis Access
 

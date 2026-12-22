@@ -21,9 +21,10 @@ This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js `^20.19 || ^22.12 || >=24.0` (the `engines` range in `package.json`)
 - Bun (recommended) or npm/yarn/pnpm
-- Redis or Dragonfly database
+- A Redis-compatible server with JSON support (CI uses Dragonfly and Redis Stack)
+- PostgreSQL (the integration tests use it)
 - Git
 
 ### Development Setup
@@ -42,13 +43,15 @@ This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By participating
    bun install
    ```
 
-4. **Set up the test database**:
+4. **Start Redis and PostgreSQL**, and set `REDIS_SERVICE_URI` / `POSTGRES_SERVICE_URI`, as in [docs/TESTING.md](docs/TESTING.md).
+
+5. **Set up the test database**:
 
    ```bash
    bun run pretest
    ```
 
-5. **Run tests** to ensure everything is working:
+6. **Run tests** to ensure everything is working:
 
    ```bash
    bun test
@@ -58,17 +61,33 @@ This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 
 ```
 src/
-├── cacheKey.ts          # Cache key generation utilities
-├── cacheUncache.ts      # Cache invalidation logic
-├── index.ts             # Main exports
+├── cacheKey.ts             # Cache key and pattern generation
+├── cacheUncache.ts         # Cached reads, writes and invalidation
+├── cacheWarmer.ts          # Cache warming
+├── coalesce.ts             # In-flight request coalescing
+├── constants.ts            # Defaults and named constants
+├── debug.ts                # Debug logger
+├── hash.ts                 # Structural hash for auto keys
+├── healthCheck.ts          # Redis health check
+├── index.ts                # Package exports
+├── maintenance.ts          # Stats, model flush, orphan cleanup
+├── metrics.ts              # Metrics collector
 ├── prismaExtensionRedis.ts # Main extension implementation
-└── types.ts             # TypeScript type definitions
+├── redisApi.ts             # RedisApi interface and built-in adapters
+├── types.ts                # TypeScript type definitions
+└── validation.ts           # Config validation
 
 test/
-├── unit/                # Unit tests
-├── client.ts            # Test Prisma client setup
-├── data.ts              # Test data
-└── functions.ts         # Test helper functions
+├── unit/                   # Unit and integration tests
+├── node/                   # node:test smoke tests against dist
+├── prisma/                 # Test schema, migrations and Prisma config
+├── stress/                 # On-demand stress harnesses
+├── types/                  # Type-level API tests
+├── client.ts               # Test Prisma and Redis client setup
+├── data.ts                 # Test data
+├── fakeRedisApi.ts         # In-memory RedisApi for tests
+├── functions.ts            # Test helper functions
+└── redisApiConformance.ts  # RedisApi conformance suite
 ```
 
 ### Development Commands
@@ -151,7 +170,7 @@ docs(readme): update installation instructions
 bun test
 
 # Run specific test file
-bun test test/unit/cache-uncache-error.test.ts
+bun test test/unit/uncache.test.ts
 
 # Run tests with coverage
 bun test --coverage
@@ -291,7 +310,6 @@ We provide several issue templates:
 
 Contributors will be recognized in:
 
-- CONTRIBUTORS.md file
 - Release notes
 - GitHub contributor list
 
