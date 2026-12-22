@@ -8,7 +8,7 @@ The extension has **zero runtime dependencies** — you bring the Redis client, 
 npm install prisma-extension-redis iovalkey   # or ioredis, or @upstash/redis
 ```
 
-`@prisma/client` (v7.2+) is a peer dependency your project already provides.
+`@prisma/client` (7.2 or a later 7.x) is a peer dependency your project already provides.
 
 ## Wire it up
 
@@ -47,7 +47,7 @@ const user = await prisma.user.findUnique({ where: { id: 1 } });
 await prisma.user.update({ where: { id: 1 }, data: { name: 'Ada' } });
 
 // Custom key + explicit invalidation, when you want control
-const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: 1 }] });
+const key = prisma.getKey({ params: [{ prisma: 'User' }, { id: '1' }] });
 await prisma.user.findUnique({ where: { id: 1 }, cache: { ttl: 300, key } });
 await prisma.uncache({ uncacheKeys: [key] });
 

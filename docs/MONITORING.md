@@ -1,6 +1,8 @@
 # Monitoring and Observability
 
-This document covers all monitoring features in prisma-extension-redis, including event hooks, metrics collection, and health checks.
+This document covers all monitoring features in prisma-extension-redis, including event hooks, metrics collection, health checks, and debug logging.
+
+The snippets assume `adapter`, your Prisma driver adapter as set up in [Getting Started](GETTING_STARTED.md), and `redis`, your Redis client instance (for example `const redis = new Redis(process.env.REDIS_URL)`).
 
 ## Event Hooks
 
@@ -19,7 +21,7 @@ Event hooks provide real-time notifications for cache operations.
 ### Basic Setup
 
 ```typescript
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       ttl: 60,
@@ -36,7 +38,7 @@ const prisma = new PrismaClient().$extends(
         console.error('Cache error:', error);
       },
     },
-    client: redisOptions,
+    client: redis,
   })
 );
 ```
@@ -131,7 +133,7 @@ import { createMetricsCollector, PrismaExtensionRedis } from 'prisma-extension-r
 
 const metrics = createMetricsCollector();
 
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       ttl: 60,
@@ -140,7 +142,7 @@ const prisma = new PrismaClient().$extends(
       auto: true,
       metricsCollector: metrics,
     },
-    client: redisOptions,
+    client: redis,
   })
 );
 ```
@@ -154,9 +156,10 @@ const prisma = new PrismaClient().$extends(
 | `staleHits` | `number` | Stale cache served while refreshing |
 | `errors` | `number` | Cache operation errors |
 | `backgroundRefreshes` | `number` | Background refresh operations |
-| `hitRatio` | `number` | Ratio of hits to total requests (0-1) |
+| `hitRatio` | `number` | Cache-served requests (fresh and stale hits) over all requests (0-1) |
 | `avgCacheLatencyMs` | `number` | Average latency for cache reads |
 | `avgDbLatencyMs` | `number` | Average latency for DB reads |
+| `lastResetAt` | `Date` | When the metrics were last reset |
 
 ### Accessing Metrics
 
@@ -236,13 +239,13 @@ class MetricsAdapter implements MetricsCollector {
   }
 }
 
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       metricsCollector: new MetricsAdapter(),
       // ...
     },
-    client: redisOptions,
+    client: redis,
   })
 );
 ```
@@ -285,18 +288,21 @@ const health = await checkHealth(prisma.redis);
 ### Health Check Response
 
 ```typescript
-interface HealthCheckResult {
+interface HealthResult {
   status: 'healthy' | 'degraded' | 'unhealthy';
-  connected: boolean;
   latencyMs: number;
+  connected: boolean;
+  error?: string;
   timestamp: Date;
   serverInfo?: {
-    version: string;
+    version?: string;
     mode?: string;
   };
-  error?: unknown;
+  jsonSupport?: boolean; // set by prisma.healthCheck() when type is 'JSON', or by checkHealth(redis, { checkJson: true })
 }
 ```
+
+`HealthResult` and `HealthStatus` are exported types.
 
 ### Integration with Health Endpoints
 
@@ -370,22 +376,53 @@ async function monitorHealth() {
 setInterval(monitorHealth, 30000);
 ```
 
+## Debug Logging
+
+Set `config.debug` to log cache activity to the console, each line prefixed with a timestamp and `[prisma-extension-redis]`:
+
+```typescript
+const prisma = new PrismaClient({ adapter }).$extends(
+  PrismaExtensionRedis({
+    config: {
+      ttl: 60,
+      stale: 30,
+      type: 'JSON',
+      auto: true,
+      debug: process.env.NODE_ENV === 'development' ? 'debug' : 'error',
+    },
+    client: redis,
+  })
+);
+```
+
+Each level includes the levels above it:
+
+| Level | What the extension logs |
+|-------|-------------------------|
+| `'off'` (default) | Nothing |
+| `'error'` | Failed cache reads, writes and background refreshes, with the cache key |
+| `'warn'` | A failed Redis `TIME` sync (timestamps fall back to the local clock) and a server without RedisJSON when `type` is `'JSON'` |
+| `'info'` | Nothing beyond `'warn'` today |
+| `'debug'` | Each cache lookup (concurrent identical reads share one), fresh and stale hit, miss, and the cache write after a miss. Background-refresh writes and `prisma.cache()` writes log nothing at this level |
+
+Debug lines carry cache keys, which can embed identifiers from query arguments — see the note under [Event Hooks](#event-hooks).
+
+The same logger is exported for your own code: `createDebugLogger(level)` returns an object with `error`, `warn`, `info` and `debug` methods, and `noopLogger` discards everything. The `DebugLevel` and `DebugLogger` types are exported too.
+
 ## Complete Monitoring Setup
 
 ```typescript
 import {
-  PrismaClient,
-} from '@prisma/client';
-import {
   PrismaExtensionRedis,
   createMetricsCollector,
 } from 'prisma-extension-redis';
+import { PrismaClient } from './generated/prisma/client';
 
 // Create metrics collector
 const metrics = createMetricsCollector();
 
 // Configure with full monitoring
-const prisma = new PrismaClient().$extends(
+const prisma = new PrismaClient({ adapter }).$extends(
   PrismaExtensionRedis({
     config: {
       ttl: 60,
@@ -408,7 +445,7 @@ const prisma = new PrismaClient().$extends(
         logger.error('Cache error', { error });
       },
     },
-    client: redisOptions,
+    client: redis,
   })
 );
 

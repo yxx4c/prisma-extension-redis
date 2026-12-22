@@ -10,7 +10,7 @@ bun install
 bun run test   # pretest migrates/generates, posttest runs biome + tsc
 ```
 
-`REDIS_SERVICE_URI` / `POSTGRES_SERVICE_URI` (see `.env`) point the suite at your services. Any Redis-compatible backend with JSON support works — CI runs the matrix against Dragonfly and Redis Stack, plus a leg pinned to the `@prisma/client` peer floor (7.2.0).
+`REDIS_SERVICE_URI` / `POSTGRES_SERVICE_URI` point the suite at your services. Export them, or put them in a `.env` file at the repo root (gitignored; Bun and the Prisma config both load it). For the containers above: `REDIS_SERVICE_URI=redis://localhost:6379` and `POSTGRES_SERVICE_URI=postgres://user:password@localhost:5432/testdb`. Any Redis-compatible backend with JSON support works — CI runs the matrix against Dragonfly and Redis Stack, plus a leg pinned to the `@prisma/client` peer floor (7.2.0).
 
 ## Quality gates
 
@@ -19,7 +19,7 @@ bun run check         # biome lint + format
 bun run check:types   # tsc --noEmit over src and tests (includes the type-level API tests in test/types/)
 bun run build && bun run test:node   # node:test smoke against dist (CJS + ESM)
 bunx publint && bunx --yes @arethetypeswrong/cli --pack .   # package/type resolution
-bun audit
+bun audit --audit-level=critical   # the CI gate; CI also runs plain `bun audit` as an advisory report
 ```
 
 ## Adapter conformance

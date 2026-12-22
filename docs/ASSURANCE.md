@@ -13,7 +13,7 @@ The full test suite (**303 tests, 100% line coverage of `src/`**) runs against r
 | Redis 8.8 (native JSON) | 303 / 303 |
 | `@prisma/client` peer floor (7.2.0, CI leg) | 303 / 303 |
 
-Plus, on every CI run: a `node:test` smoke suite against the **built dist** (CJS + ESM), compile-time type tests (`tsc` over the public surface, including the `$transaction` inference guard and rejected-input negatives), biome lint, `publint`, `arethetypeswrong` (node10 / node16-CJS / node16-ESM / bundler all green), and `bun audit` (zero findings). Releases are built on CI with npm provenance attestations.
+Plus, on every CI run: a `node:test` smoke suite against the **built dist** (CJS + ESM), compile-time type tests (`tsc` over the public surface, including the `$transaction` inference guard and rejected-input negatives), biome lint, `publint`, `arethetypeswrong` (node10 / node16-CJS / node16-ESM / bundler all green), and `bun audit --audit-level=critical` as a gate (any critical advisory fails the run; the full `bun audit` report also runs, as an advisory step that does not fail it). Releases are built on CI with npm provenance attestations.
 
 ## Load
 

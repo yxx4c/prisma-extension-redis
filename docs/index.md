@@ -22,7 +22,7 @@ features:
     details: You bring the Redis client (iovalkey, ioredis, @upstash/redis, or any RedisApi implementation) — the extension never opens connections on your behalf, and prisma.redis is typed as exactly the client you passed.
   - icon: ⚡
     title: Built for concurrency
-    details: Request coalescing turns thundering herds into one database call per key; stale-while-revalidate serves instantly while refreshing in the background. Verified at 250k concurrent requests with 100:1 coalescing.
+    details: Request coalescing turns thundering herds into one database call per key; stale-while-revalidate serves instantly while refreshing in the background. Verified at 250k requests in bursts of 5,000 concurrent, with 100:1 coalescing.
   - icon: 🧹
     title: Invalidation that keeps up
     details: auto.invalidateOnWrite purges a model's auto-cache after successful writes; direct prisma.cache/uncache and pattern invalidation handle everything else — 10k keys in 25ms.

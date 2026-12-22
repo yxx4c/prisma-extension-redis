@@ -65,9 +65,12 @@ const LOG_PREFIX = '[prisma-extension-redis]';
  * PrismaExtensionRedis({
  *   config: {
  *     ttl: 60,
+ *     stale: 30,
+ *     type: 'JSON',
+ *     auto: true,
  *     debug: process.env.NODE_ENV === 'development' ? 'debug' : 'error',
  *   },
- *   client: redisOptions,
+ *   client: redis, // your Redis client instance
  * });
  * ```
  */

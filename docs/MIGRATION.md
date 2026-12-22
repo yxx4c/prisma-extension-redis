@@ -29,7 +29,7 @@ New in v5, no migration required: `auto.invalidateOnWrite` ([configuration guide
 
 ### Requirements
 
-- **Prisma 7 or newer**, using the driver-adapter pattern and the `prisma-client` generator.
+- **Prisma 7.2 or a later 7.x**, using the driver-adapter pattern and the `prisma-client` generator.
 - **`@prisma/client` is now a peer dependency** — your project installs it alongside `prisma-extension-redis`, and the extension attaches to *your* client instance (no more nested duplicate copies, which also fixes the long-standing TS2742 "type cannot be named" errors in monorepos and NestJS).
 - **A Redis client of your choice** — `npm i iovalkey` (or `ioredis`, or `@upstash/redis`); the extension no longer ships one.
 - Node `^20.19 || ^22.12 || >=24` (matching `@prisma/client` 7).
@@ -69,7 +69,7 @@ const prisma = new PrismaClient({ adapter }).$extends(
 - **`unlinkPatterns` resolves with deletion counts** per pattern instead of booleans, matching the maintenance utilities.
 - Dependency slim-down: `lodash`/`object-code`/`promise-coalesce`/`iovalkey` are all gone; the package has zero runtime dependencies.
 
-### New since v4 (no migration required)
+### New since v2/v3 (no migration required)
 
 - **Bring your own Redis client** — pass an existing ioredis-family instance, an `@upstash/redis` client, or any custom `RedisApi` implementation ([docs](ADAPTERS.md)); works in edge runtimes with `@upstash/redis`.
 - **Direct cache population and invalidation** — `prisma.cache({key, value})` and `prisma.uncache({uncacheKeys, hasPattern})` without a database operation; mixed key lists delete exact keys directly and only SCAN real patterns.
