@@ -98,7 +98,7 @@
     "fast-check": "^5.0.1",
     "ioredis": "^6.2.0",
     "iovalkey": "^0.4.0",
-    "prisma": "^7.8.0",
+    "prisma": "^8.0.1",
     "semantic-release": "^26.0.3",
     "tsup": "^9.0.0",
     "typescript": "^5.9.3",
